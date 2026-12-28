@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STB Physics notes</title>
+<style>
+:root{--bg:#fff;--ink:#10213f;--head:#10213f;--headink:#ffe14d;--line:#d5dbe6;--btn:#0a58ca;--btnink:#fff;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1526;--ink:#e8edf7;--head:#17233d;--headink:#ffe14d;--line:#2b3a5a;--btn:#7fb0ff;--btnink:#0d1526;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif}
+header{background:var(--head);color:var(--headink);padding:28px 16px}
+header div,main{max-width:640px;margin:auto}
+h1{margin:0;font-size:2rem}
+header p{margin:4px 0 0}
+main{padding:16px}
+input{width:100%;padding:12px;font:inherit;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:8px}
+h2{margin:28px 0 4px;font-size:1.2rem}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+li span{overflow-wrap:anywhere}
+a{color:var(--btn)}
+li a{flex:none;background:var(--btn);color:var(--btnink);text-decoration:none;padding:8px 14px;border-radius:6px}
+summary{cursor:pointer;padding:14px 0;border-bottom:1px solid var(--line);font-weight:600}
+</style>
+</head>
+<body>
+<header><div><h1>STB Physics</h1><p>Sindh Textbook Board physics notes</p></div></header>
+<main>
+<input id="q" type="search" placeholder="Search a topic" aria-label="Search a topic">
+<p id="msg">Loading PDFs…</p>
+<div id="list"></div>
+</main>
+<script>
+const host = location.hostname;
+const owner = host.split('.')[0];
+const releases = `https://github.com/${owner}/${host}/releases`;
+const msg = document.getElementById('msg');
+const list = document.getElementById('list');
+
+function el(tag, text) {
+  const e = document.createElement(tag);
+  if (text) e.textContent = text;
+  return e;
+}
+
+function show(data) {
+  data.sort((a, b) => a.tag_name.localeCompare(b.tag_name));
+  for (const r of data) {
+    const files = r.assets
+      .filter(f => f.name.toLowerCase().endsWith('.pdf'))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true}));
+    if (!files.length) continue;
+    const section = el('section');
+    const chapters = {};
+    section.append(el('h2', r.name || r.tag_name));
+    for (const f of files) {
+      const name = f.name.replace(/\.pdf$/i, '').replace(/_/g, ' ');
+      const li = el('li');
+      const a = el('a', 'Download');
+      a.href = f.browser_download_url;
+      a.setAttribute('aria-label', 'Download ' + name);
+      li.append(el('span', name), a);
+      const m = name.match(/^ch\s*0*(\d+)/i);
+      const key = m ? 'Chapter ' + m[1] : 'Other notes';
+      if (!chapters[key]) {
+        const d = el('details');
+        const ul = el('ul');
+        d.append(el('summary', key), ul);
+        section.append(d);
+        chapters[key] = ul;
+      }
+      chapters[key].append(li);
+    }
+    list.append(section);
+  }
+  msg.textContent = list.children.length ? '' : 'PDFs are coming soon.';
+  fromLink();
+}
+
+function fromLink() {
+  try { search.value = decodeURIComponent(location.hash.slice(1)); }
+  catch { search.value = ''; }
+  filter();
+}
+
+const search = document.getElementById('q');
+function filter() {
+  const q = search.value.trim().toLowerCase();
+  const esc = q.replace(/\./g, '\\.');
+  const number = /^\d+\.\d+$/.test(q) ? new RegExp('(^|[^\\d.])' + esc + '($|[^\\d.])') : null;
+  for (const section of list.children) {
+    let any = false;
+    for (const d of section.querySelectorAll('details')) {
+      let found = false;
+      for (const li of d.querySelectorAll('li')) {
+        const name = li.firstChild.textContent.toLowerCase();
+        const match = number ? number.test(name) : name.includes(q);
+        li.style.display = match ? '' : 'none';
+        found = found || match;
+      }
+      d.hidden = !found;
+      d.open = q !== '' && found;
+      any = any || found;
+    }
+    section.hidden = !any;
+  }
+}
+search.addEventListener('input', filter);
+addEventListener('hashchange', fromLink);
+
+fetch(`https://api.github.com/repos/${owner}/${host}/releases?per_page=100`)
+  .then(r => { if (!r.ok) throw new Error(); return r.json(); })
+  .then(show)
+  .catch(() => {
+    const a = el('a', 'Open the PDF list on GitHub');
+    a.href = releases;
+    msg.textContent = 'The list could not load. ';
+    msg.append(a);
+  });
+</script>
+</body>
+</html>
